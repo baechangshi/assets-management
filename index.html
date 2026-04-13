@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>자산 관리</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --surface: #16181c;
+    --surface2: #1e2128;
+    --border: #2a2d35;
+    --accent: #c8a96e;
+    --accent2: #7eb8a4;
+    --accent3: #e07b6a;
+    --text: #e8e6e0;
+    --text2: #8a8880;
+    --text3: #5a5855;
+    --green: #5a9e7a;
+    --red: #c4655a;
+    --r: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* Layout */
+  .shell { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 220px; flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    position: sticky; top: 0; height: 100vh;
+    overflow-y: auto;
+  }
+  .main { flex: 1; overflow-x: hidden; }
+
+  /* Sidebar */
+  .logo {
+    padding: 28px 24px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 20px;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-top: 2px; font-family: 'DM Mono', monospace; }
+  .nav { padding: 12px 0; flex: 1; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 24px; cursor: pointer;
+    color: var(--text2); font-size: 13px; font-weight: 400;
+    transition: all 0.15s; border-left: 2px solid transparent;
+  }
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+  .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(200,169,110,0.05); }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+  .sidebar-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+  }
+  .price-updated { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; }
+
+  /* Pages */
+  .page { display: none; padding: 32px 36px; }
+  .page.active { display: block; }
+
+  /* Header */
+  .page-header {
+    display: flex; align-items: flex-start;
+    justify-content: space-between; margin-bottom: 28px;
+  }
+  .page-title { font-family: 'DM Serif Display', serif; font-size: 28px; color: var(--text); }
+  .page-subtitle { font-size: 12px; color: var(--text3); margin-top: 4px; }
+
+  /* Buttons */
+  .btn {
+    padding: 8px 16px; border-radius: 8px; border: none;
+    cursor: pointer; font-size: 13px; font-family: inherit;
+    transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--accent); color: #1a1410; font-weight: 700; }
+  .btn-primary:hover { background: #d4b87a; }
+  .btn-ghost { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text3); }
+  .btn-danger { background: rgba(196,101,90,0.15); color: var(--red); border: 1px solid rgba(196,101,90,0.3); }
+  .btn-danger:hover { background: rgba(196,101,90,0.25); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 20px;
+  }
+  .card-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .card-value { font-family: 'DM Mono', monospace; font-size: 24px; color: var(--text); }
+  .card-sub { font-size: 12px; color: var(--text2); margin-top: 4px; font-family: 'DM Mono', monospace; }
+
+  /* Grid layouts */
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .grid-12 { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+
+  /* Chart containers */
+  .chart-wrap { position: relative; }
+  .chart-title { font-size: 13px; font-weight: 500; color: var(--text2); margin-bottom: 16px; letter-spacing: 0.04em; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; padding: 10px 14px;
+    font-size: 11px; color: var(--text3); font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 12px 14px; border-bottom: 1px solid rgba(42,45,53,0.6); font-size: 13px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .mono { font-family: 'DM Mono', monospace; }
+  .right { text-align: right; }
+  .positive { color: var(--green); }
+  .negative { color: var(--red); }
+
+  /* Category badge */
+  .badge {
+    display: inline-block; padding: 3px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 500; white-space: nowrap;
+  }
+
+  /* Category colors */
+  .cat-투자형\ 유가증권 { background: rgba(126,184,164,0.15); color: var(--accent2); }
+  .cat-원자재 { background: rgba(200,169,110,0.15); color: var(--accent); }
+  .cat-유동성\ 자산 { background: rgba(90,158,122,0.15); color: var(--green); }
+  .cat-부동산 { background: rgba(120,100,200,0.15); color: #a090e0; }
+  .cat-채권 { background: rgba(200,130,90,0.15); color: #d0906a; }
+  .cat-현물 { background: rgba(150,150,150,0.15); color: var(--text2); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 28px; width: 480px; max-width: 95vw;
+    transform: translateY(20px); transition: transform 0.2s;
+  }
+  .modal-backdrop.open .modal { transform: translateY(0); }
+  .modal-title { font-family: 'DM Serif Display', serif; font-size: 20px; margin-bottom: 20px; }
+
+  /* Form */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group.full { grid-column: 1 / -1; }
+  label { font-size: 11px; color: var(--text2); font-weight: 500; letter-spacing: 0.05em; }
+  input, select, textarea {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; color: var(--text);
+    font-family: inherit; font-size: 13px; outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  select option { background: var(--surface2); }
+  .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+  /* Ticker badge */
+  .ticker { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); }
+
+  /* Divider */
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+
+  /* Total bar */
+  .total-bar {
+    background: linear-gradient(135deg, var(--surface), var(--surface2));
+    border: 1px solid var(--border);
+    border-radius: var(--r); padding: 24px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px;
+  }
+  .total-krw { font-family: 'DM Serif Display', serif; font-size: 36px; color: var(--accent); }
+  .total-label { font-size: 11px; color: var(--text3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .total-alts { display: flex; gap: 32px; }
+  .alt-value { font-family: 'DM Mono', monospace; font-size: 18px; color: var(--text2); }
+
+  /* Progress bar */
+  .progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .progress-label { font-size: 12px; color: var(--text2); width: 120px; flex-shrink: 0; }
+  .progress-bar-wrap { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .progress-bar { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+  .progress-value { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); width: 50px; text-align: right; }
+
+  /* Loading */
+  .loading { display: flex; align-items: center; gap: 8px; color: var(--text3); font-size: 13px; padding: 40px; justify-content: center; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 18px; font-size: 13px;
+    color: var(--text); z-index: 200; opacity: 0;
+    transform: translateY(10px); transition: all 0.2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Refresh btn */
+  .refresh-btn {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text3); cursor: pointer;
+    background: none; border: none; font-family: inherit;
+    transition: color 0.15s; padding: 4px 0;
+  }
+  .refresh-btn:hover { color: var(--accent); }
+  .refresh-btn.spinning .refresh-icon { animation: spin 1s linear infinite; }
+
+  /* History table highlight */
+  .latest-row td { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .sidebar { width: 60px; }
+    .nav-item span { display: none; }
+    .logo-title { display: none; }
+    .grid-3 { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-12 { grid-template-columns: 1fr; }
+    .page { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-title">Assets</div>
+      <div class="logo-sub">포트폴리오 관리</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item active" onclick="showPage('dashboard')">
+        <span class="nav-icon">◈</span><span>대시보드</span>
+      </div>
+      <div class="nav-item" onclick="showPage('assets')">
+        <span class="nav-icon">≡</span><span>자산 목록</span>
+      </div>
+      <div class="nav-item" onclick="showPage('history')">
+        <span class="nav-icon">⌁</span><span>변화 추이</span>
+      </div>
+      <div class="nav-item" onclick="showPage('prices')">
+        <span class="nav-icon">◎</span><span>시세</span>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="price-updated" id="price-updated-sidebar">시세 로딩 중...</div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Dashboard Page -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Overview</div>
+          <div class="page-subtitle" id="today-date"></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <button class="refresh-btn" id="refresh-btn" onclick="refreshPrices()">
+            <span class="refresh-icon">↻</span> 시세 갱신
+          </button>
+          <button class="btn btn-primary" onclick="openModal()">+ 자산 추가</button>
+        </div>
+      </div>
+
+      <!-- Total bar -->
+      <div class="total-bar">
+        <div>
+          <div class="total-label">총 자산</div>
+          <div class="total-krw" id="total-krw">—</div>
+        </div>
+        <div class="total-alts">
+          <div>
+            <div class="total-label">달러화</div>
+            <div class="alt-value" id="total-usd">—</div>
+          </div>
+          <div>
+            <div class="total-label">금(g)</div>
+            <div class="alt-value" id="total-gold">—</div>
+          </div>
+          <div>
+            <div class="total-label">환율</div>
+            <div class="alt-value" id="usd-krw-rate">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts row -->
+      <div class="grid-12" style="margin-bottom:24px">
+        <div class="card">
+          <div class="chart-title">카테고리 비중</div>
+          <div class="chart-wrap" style="height:260px">
+            <canvas id="pie-chart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="chart-title">카테고리별 금액 (억원)</div>
+          <div class="chart-wrap" style="height:260px">
+            <canvas id="bar-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress bars -->
+      <div class="card">
+        <div class="chart-title">비중 분석</div>
+        <div id="progress-bars"></div>
+      </div>
+    </div>
+
+    <!-- Assets Page -->
+    <div class="page" id="page-assets">
+      <div class="page-header">
+        <div>
+          <div class="page-title">자산 목록</div>
+          <div class="page-subtitle">등록된 모든 자산</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <select id="category-filter" onchange="filterAssets()" style="width:160px">
+            <option value="">전체 카테고리</option>
+            <option>투자형 유가증권</option>
+            <option>원자재</option>
+            <option>유동성 자산</option>
+            <option>부동산</option>
+            <option>채권</option>
+            <option>현물</option>
+          </select>
+          <button class="btn btn-primary" onclick="openModal()">+ 자산 추가</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>자산명</th>
+                <th>카테고리</th>
+                <th>티커</th>
+                <th class="right">수량</th>
+                <th class="right">단가</th>
+                <th class="right">평가금액</th>
+                <th>비고</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="assets-table-body">
+              <tr><td colspan="8"><div class="loading"><div class="spinner"></div>불러오는 중...</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- History Page -->
+    <div class="page" id="page-history">
+      <div class="page-header">
+        <div>
+          <div class="page-title">자산 변화 추이</div>
+          <div class="page-subtitle">월별 스냅샷</div>
+        </div>
+        <button class="btn btn-ghost" onclick="saveSnapshot()">📸 오늘 스냅샷 저장</button>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="chart-title">총 자산 추이 (원화 / 달러 / 금 기준)</div>
+        <div class="chart-wrap" style="height:300px">
+          <canvas id="history-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>날짜</th>
+                <th class="right">총 자산 (원화)</th>
+                <th class="right">총 자산 (달러)</th>
+                <th class="right">총 자산 (금 g)</th>
+                <th class="right">주식 손익</th>
+                <th class="right">환율</th>
+                <th class="right">금 단가(g)</th>
+                <th>비고</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body">
+              <tr><td colspan="8"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prices Page -->
+    <div class="page" id="page-prices">
+      <div class="page-header">
+        <div>
+          <div class="page-title">실시간 시세</div>
+          <div class="page-subtitle">네이버 금융 / Yahoo Finance 크롤링</div>
+        </div>
+        <button class="btn btn-primary" onclick="refreshPrices()">↻ 시세 갱신</button>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>종목명</th>
+                <th>티커</th>
+                <th class="right">현재가</th>
+                <th>업데이트</th>
+              </tr>
+            </thead>
+            <tbody id="prices-table-body">
+              <tr><td colspan="4"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modal-backdrop" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <div class="modal-title" id="modal-title">자산 추가</div>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label>자산명</label>
+        <input type="text" id="f-name" placeholder="예: 삼성전자">
+      </div>
+      <div class="form-group">
+        <label>카테고리</label>
+        <select id="f-category" onchange="onCategoryChange()">
+          <option>투자형 유가증권</option>
+          <option>원자재</option>
+          <option>유동성 자산</option>
+          <option>부동산</option>
+          <option>채권</option>
+          <option>현물</option>
+        </select>
+      </div>
+      <div class="form-group" id="ticker-group">
+        <label>티커 (선택)</label>
+        <input type="text" id="f-ticker" placeholder="예: KRX:005930">
+      </div>
+      <div class="form-group" id="quantity-group">
+        <label>수량</label>
+        <input type="number" id="f-quantity" placeholder="0" step="any">
+      </div>
+      <div class="form-group" id="unitprice-group">
+        <label>단가 (원)</label>
+        <input type="number" id="f-unit-price" placeholder="0" step="any" oninput="calcValue()">
+      </div>
+      <div class="form-group">
+        <label>평가금액 (원)</label>
+        <input type="number" id="f-value" placeholder="0" step="any">
+      </div>
+      <div class="form-group full">
+        <label>비고</label>
+        <input type="text" id="f-note" placeholder="메모">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">취소</button>
+      <button class="btn btn-primary" onclick="submitAsset()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ─────────────────────────────────────────────────
+let allAssets = [];
+let summary = null;
+let editingId = null;
+let pieChart = null, barChart = null, historyChart = null;
+
+const CATEGORY_COLORS = {
+  '투자형 유가증권': '#7eb8a4',
+  '원자재':         '#c8a96e',
+  '유동성 자산':    '#5a9e7a',
+  '부동산':         '#a090e0',
+  '채권':           '#d0906a',
+  '현물':           '#6a8090',
+};
+
+// ── Init ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('today-date').textContent =
+    new Date().toLocaleDateString('ko-KR', {year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  loadDashboard();
+  loadAssets();
+  loadHistory();
+  loadPrices();
+});
+
+// ── Nav ───────────────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+// ── API helpers ───────────────────────────────────────────
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch('/api' + path, opts);
+  if (!r.ok) { const e = await r.json(); throw new Error(e.detail || '오류'); }
+  return r.json();
+}
+
+function fmt(n) {
+  if (n == null) return '—';
+  if (Math.abs(n) >= 1e8) return (n/1e8).toFixed(2) + '억';
+  if (Math.abs(n) >= 1e4) return Math.round(n/1e4) + '만';
+  return Math.round(n).toLocaleString();
+}
+function fmtFull(n) { return n == null ? '—' : Math.round(n).toLocaleString() + '원'; }
+function fmtSign(n) {
+  if (n == null) return '—';
+  const sign = n >= 0 ? '+' : '';
+  return sign + Math.round(n).toLocaleString();
+}
+
+// ── Dashboard ─────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    summary = await api('GET', '/summary');
+    renderSummary(summary);
+  } catch(e) { console.error(e); }
+}
+
+function renderSummary(s) {
+  document.getElementById('total-krw').textContent = fmtFull(s.total_krw);
+  document.getElementById('total-usd').textContent = s.total_usd ? '$' + Math.round(s.total_usd).toLocaleString() : '—';
+  document.getElementById('total-gold').textContent = s.total_gold_g ? Math.round(s.total_gold_g).toLocaleString() + 'g' : '—';
+  document.getElementById('usd-krw-rate').textContent = s.usd_krw ? s.usd_krw.toFixed(1) + '₩' : '—';
+
+  if (s.price_updated_at) {
+    const d = new Date(s.price_updated_at);
+    const str = d.toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit'});
+    document.getElementById('price-updated-sidebar').textContent = '시세 ' + str + ' 기준';
+  }
+
+  const cats = s.categories;
+  const labels = cats.map(c => c.category);
+  const values = cats.map(c => c.total_krw);
+  const colors = labels.map(l => CATEGORY_COLORS[l] || '#888');
+
+  // Pie chart
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(document.getElementById('pie-chart'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: colors.map(c => c + 'cc'),
+        borderColor: colors,
+        borderWidth: 1.5,
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: { color: '#8a8880', font: {size:12, family:'Noto Sans KR'}, padding: 14, boxWidth: 12 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' ' + ctx.label + ': ' + fmt(ctx.raw) + ' (' + (ctx.raw/s.total_krw*100).toFixed(1) + '%)'
+          }
+        }
+      },
+      cutout: '62%',
+    }
+  });
+
+  // Bar chart
+  if (barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('bar-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: values.map(v => v/1e8),
+        backgroundColor: colors.map(c => c + '55'),
+        borderColor: colors,
+        borderWidth: 1.5,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: {display:false}, tooltip: {
+        callbacks: { label: ctx => ' ' + fmt(ctx.raw * 1e8) }
+      }},
+      scales: {
+        x: { ticks: {color:'#8a8880', font:{size:11}}, grid:{color:'#2a2d35'} },
+        y: { ticks: {color:'#5a5855', font:{size:11}}, grid:{color:'#1e2128'} }
+      }
+    }
+  });
+
+  // Progress bars
+  const pb = document.getElementById('progress-bars');
+  pb.innerHTML = cats.map(c => {
+    const pct = (c.total_krw / s.total_krw * 100).toFixed(1);
+    const color = CATEGORY_COLORS[c.category] || '#888';
+    return `<div class="progress-row">
+      <div class="progress-label">${c.category}</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" style="width:${pct}%;background:${color}"></div>
+      </div>
+      <div class="progress-value">${pct}%</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Assets ────────────────────────────────────────────────
+async function loadAssets() {
+  try {
+    allAssets = await api('GET', '/assets');
+    renderAssets(allAssets);
+  } catch(e) { console.error(e); }
+}
+
+function filterAssets() {
+  const cat = document.getElementById('category-filter').value;
+  const filtered = cat ? allAssets.filter(a => a.category === cat) : allAssets;
+  renderAssets(filtered);
+}
+
+function renderAssets(assets) {
+  const tbody = document.getElementById('assets-table-body');
+  if (!assets.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text3)">자산이 없습니다</td></tr>';
+    return;
+  }
+  tbody.innerHTML = assets.map(a => `
+    <tr>
+      <td><strong>${a.name}</strong></td>
+      <td><span class="badge cat-${a.category}">${a.category}</span></td>
+      <td><span class="ticker">${a.ticker || '—'}</span></td>
+      <td class="right mono">${a.quantity ? a.quantity.toLocaleString() : '—'}</td>
+      <td class="right mono">${a.unit_price ? Math.round(a.unit_price).toLocaleString() : '—'}</td>
+      <td class="right mono"><strong>${fmtFull(a.value_krw)}</strong></td>
+      <td style="color:var(--text3);font-size:12px">${a.note || ''}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-ghost btn-sm" onclick="editAsset(${a.id})">수정</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteAsset(${a.id},'${a.name}')">삭제</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ── History ───────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const hist = await api('GET', '/history');
+    renderHistory(hist);
+  } catch(e) { console.error(e); }
+}
+
+function renderHistory(hist) {
+  // Chart
+  if (historyChart) historyChart.destroy();
+  historyChart = new Chart(document.getElementById('history-chart'), {
+    type: 'line',
+    data: {
+      labels: hist.map(h => h.date),
+      datasets: [
+        {
+          label: '원화 (억원)',
+          data: hist.map(h => h.total_krw / 1e8),
+          borderColor: '#c8a96e', backgroundColor: '#c8a96e22',
+          borderWidth: 2, pointRadius: 4, tension: 0.3, fill: false,
+          yAxisID: 'y',
+        },
+        {
+          label: '달러 (만$)',
+          data: hist.map(h => h.total_usd / 1e4),
+          borderColor: '#7eb8a4', backgroundColor: '#7eb8a422',
+          borderWidth: 2, pointRadius: 4, tension: 0.3, fill: false,
+          yAxisID: 'y2',
+        },
+        {
+          label: '금 (kg)',
+          data: hist.map(h => h.total_gold_g / 1000),
+          borderColor: '#a090e0', backgroundColor: '#a090e022',
+          borderWidth: 2, pointRadius: 4, tension: 0.3, fill: false,
+          yAxisID: 'y2',
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8a8880', font:{size:12} } } },
+      scales: {
+        x: { ticks:{color:'#5a5855'}, grid:{color:'#1e2128'} },
+        y: { position:'left', ticks:{color:'#c8a96e',font:{size:11}}, grid:{color:'#2a2d35'} },
+        y2: { position:'right', ticks:{color:'#7eb8a4',font:{size:11}}, grid:{display:false} },
+      }
+    }
+  });
+
+  // Table
+  const tbody = document.getElementById('history-table-body');
+  tbody.innerHTML = [...hist].reverse().map((h, i) => `
+    <tr class="${i===0?'latest-row':''}">
+      <td class="mono">${h.date}</td>
+      <td class="right mono">${fmtFull(h.total_krw)}</td>
+      <td class="right mono">$${h.total_usd ? Math.round(h.total_usd).toLocaleString() : '—'}</td>
+      <td class="right mono">${h.total_gold_g ? Math.round(h.total_gold_g).toLocaleString() + 'g' : '—'}</td>
+      <td class="right mono ${h.stock_gain >= 0 ? 'positive':'negative'}">${fmtSign(h.stock_gain)}</td>
+      <td class="right mono">${h.usd_krw ? h.usd_krw.toFixed(1) : '—'}</td>
+      <td class="right mono">${h.gold_krw_g ? Math.round(h.gold_krw_g).toLocaleString() : '—'}</td>
+      <td style="color:var(--text3);font-size:12px">${h.note || ''}</td>
+    </tr>
+  `).join('');
+}
+
+async function saveSnapshot() {
+  try {
+    await api('POST', '/history/snapshot');
+    showToast('📸 스냅샷 저장 완료');
+    loadHistory();
+  } catch(e) { showToast('오류: ' + e.message); }
+}
+
+// ── Prices ────────────────────────────────────────────────
+async function loadPrices() {
+  try {
+    const prices = await api('GET', '/prices');
+    renderPrices(prices);
+  } catch(e) { console.error(e); }
+}
+
+function renderPrices(prices) {
+  const tbody = document.getElementById('prices-table-body');
+  if (!prices.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:var(--text3)">시세 데이터 없음 (갱신 버튼 클릭)</td></tr>';
+    return;
+  }
+  tbody.innerHTML = prices.map(p => `
+    <tr>
+      <td><strong>${p.name}</strong></td>
+      <td><span class="ticker">${p.ticker}</span></td>
+      <td class="right mono">${p.ticker.includes('NASDAQ') ? '$' + p.price.toFixed(2) : Math.round(p.price).toLocaleString() + '원'}</td>
+      <td style="color:var(--text3);font-size:12px">${p.updated_at ? new Date(p.updated_at).toLocaleString('ko-KR') : '—'}</td>
+    </tr>
+  `).join('');
+}
+
+async function refreshPrices() {
+  const btn = document.getElementById('refresh-btn');
+  if (btn) btn.classList.add('spinning');
+  showToast('시세 갱신 중...');
+  try {
+    const result = await api('POST', '/prices/refresh');
+    showToast('✅ ' + result.message);
+    await loadDashboard();
+    await loadAssets();
+    await loadPrices();
+  } catch(e) {
+    showToast('갱신 실패: ' + e.message);
+  } finally {
+    if (btn) btn.classList.remove('spinning');
+  }
+}
+
+// ── Modal ─────────────────────────────────────────────────
+function openModal(id) {
+  editingId = id || null;
+  document.getElementById('modal-title').textContent = id ? '자산 수정' : '자산 추가';
+  if (!id) {
+    ['f-name','f-ticker','f-quantity','f-unit-price','f-value','f-note'].forEach(f => document.getElementById(f).value = '');
+    document.getElementById('f-category').value = '투자형 유가증권';
+    onCategoryChange();
+  } else {
+    const a = allAssets.find(x => x.id === id);
+    if (!a) return;
+    document.getElementById('f-name').value = a.name;
+    document.getElementById('f-category').value = a.category;
+    document.getElementById('f-ticker').value = a.ticker || '';
+    document.getElementById('f-quantity').value = a.quantity || '';
+    document.getElementById('f-unit-price').value = a.unit_price || '';
+    document.getElementById('f-value').value = a.value_krw || '';
+    document.getElementById('f-note').value = a.note || '';
+    onCategoryChange();
+  }
+  document.getElementById('modal-backdrop').classList.add('open');
+}
+
+function editAsset(id) { openModal(id); }
+
+function closeModal() { document.getElementById('modal-backdrop').classList.remove('open'); }
+function closeModalOutside(e) { if (e.target === e.currentTarget) closeModal(); }
+
+function onCategoryChange() {
+  const cat = document.getElementById('f-category').value;
+  const hasTicker = ['투자형 유가증권','원자재'].includes(cat);
+  document.getElementById('ticker-group').style.display = hasTicker ? '' : 'none';
+  document.getElementById('quantity-group').style.display = hasTicker ? '' : 'none';
+  document.getElementById('unitprice-group').style.display = hasTicker ? '' : 'none';
+}
+
+function calcValue() {
+  const q = parseFloat(document.getElementById('f-quantity').value) || 0;
+  const p = parseFloat(document.getElementById('f-unit-price').value) || 0;
+  if (q && p) document.getElementById('f-value').value = q * p;
+}
+
+async function submitAsset() {
+  const body = {
+    name: document.getElementById('f-name').value.trim(),
+    category: document.getElementById('f-category').value,
+    ticker: document.getElementById('f-ticker').value.trim() || null,
+    quantity: parseFloat(document.getElementById('f-quantity').value) || 0,
+    unit_price: parseFloat(document.getElementById('f-unit-price').value) || 0,
+    value_krw: parseFloat(document.getElementById('f-value').value) || 0,
+    note: document.getElementById('f-note').value.trim(),
+  };
+  if (!body.name) { showToast('자산명을 입력하세요'); return; }
+  try {
+    if (editingId) {
+      await api('PUT', '/assets/' + editingId, body);
+      showToast('✅ 수정 완료');
+    } else {
+      await api('POST', '/assets', body);
+      showToast('✅ 추가 완료');
+    }
+    closeModal();
+    await loadAssets();
+    await loadDashboard();
+  } catch(e) { showToast('오류: ' + e.message); }
+}
+
+async function deleteAsset(id, name) {
+  if (!confirm(`"${name}"을(를) 삭제할까요?`)) return;
+  try {
+    await api('DELETE', '/assets/' + id);
+    showToast('🗑 삭제되었습니다');
+    await loadAssets();
+    await loadDashboard();
+  } catch(e) { showToast('오류: ' + e.message); }
+}
+
+// ── Toast ─────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
